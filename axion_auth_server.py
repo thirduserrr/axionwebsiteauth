@@ -620,6 +620,8 @@ def make_handler(service: AuthService, monitor: StatusMonitor):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
+            if self.command == "HEAD":
+                return
             try:
                 self.wfile.write(raw)
             except Exception:
@@ -639,6 +641,8 @@ def make_handler(service: AuthService, monitor: StatusMonitor):
             self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
             self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
+            if self.command == "HEAD":
+                return
             try:
                 self.wfile.write(raw)
             except Exception:
@@ -661,6 +665,9 @@ def make_handler(service: AuthService, monitor: StatusMonitor):
                 self._send_json(200, monitor.snapshot())
                 return
             self._send_json(404, {"ok": False, "error": "not_found"})
+
+        # Uptime monitors probe with HEAD: same status and headers as GET, no body.
+        do_HEAD = do_GET
 
         def do_POST(self):
             path = urllib.parse.urlsplit(self.path).path
