@@ -52,6 +52,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from status_monitor import (
+    CONTENT_SECURITY_POLICY,
+    DASHBOARD_DIR,
+    STATIC_FILES,
+    TIMEOUT_SECONDS,
+    StatusMonitor,
+)
+
 # ---------------------------------------------------------------------------
 # Defaults (public Discord identifiers - NOT secrets)
 # ---------------------------------------------------------------------------
@@ -590,7 +598,7 @@ class AuthService:
 # ---------------------------------------------------------------------------
 # HTTP layer
 # ---------------------------------------------------------------------------
-def make_handler(service: AuthService):
+def make_handler(service: AuthService, monitor: StatusMonitor):
     class AxionAuthHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "AxionAuth/1.0"
@@ -617,10 +625,40 @@ def make_handler(service: AuthService):
             except Exception:
                 pass
 
+        def _send_static(self, filename: str, content_type: str):
+            try:
+                raw = (DASHBOARD_DIR / filename).read_bytes()
+            except OSError:
+                self._send_json(404, {"ok": False, "error": "not_found"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            try:
+                self.wfile.write(raw)
+            except Exception:
+                pass
+
         def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
             if path in ("/health", "/api/health"):
                 self._send_json(200, service.config.public_health())
+                return
+            if path in STATIC_FILES:
+                self._send_static(*STATIC_FILES[path])
+                return
+            if path == "/api/status":
+                # Railway's proxy puts the visitor's address in X-Real-IP.
+                client = self.headers.get("X-Real-IP") or self.client_address[0]
+                if not monitor.allow(client[:64]):
+                    self._send_json(429, {"ok": False, "error": "rate_limited"})
+                    return
+                self._send_json(200, monitor.snapshot())
                 return
             self._send_json(404, {"ok": False, "error": "not_found"})
 
@@ -647,6 +685,8 @@ def make_handler(service: AuthService):
                 status, out = service.handle_verify(body, client_ip=ip)
             elif path == "/api/auth/discord/logout":
                 status, out = service.handle_logout(body, client_ip=ip)
+            elif path == "/api/status/bot-heartbeat" and monitor.heartbeat_enabled:
+                status, out = monitor.record_heartbeat(self.headers.get("Authorization", ""), body)
             else:
                 status, out = 404, {"ok": False, "error": "not_found"}
             self._send_json(status, out)
@@ -660,7 +700,13 @@ class AxionHTTPServer(ThreadingHTTPServer):
 
 
 def create_server(service: AuthService, host: str = "127.0.0.1", port: int = 8787) -> AxionHTTPServer:
-    return AxionHTTPServer((host, int(port)), make_handler(service))
+    monitor = StatusMonitor(
+        service.config,
+        DiscordTransport(service.config.discord_api_base, timeout=TIMEOUT_SECONDS),
+    )
+    server = AxionHTTPServer((host, int(port)), make_handler(service, monitor))
+    monitor.set_listen_address(host, server.server_address[1])
+    return server
 
 
 def check_ids(config: AuthConfig, transport: Optional[DiscordTransport] = None) -> bool:
@@ -749,7 +795,7 @@ def main(argv: Optional[list] = None) -> int:
     print(f"  Pro Role ID        : {config.pro_role_id}")
     print(f"  Client secret      : {'configured' if config.client_secret else 'MISSING - set DISCORD_CLIENT_SECRET!'}")
     print(f"  Bot token          : {'configured' if config.bot_token else 'MISSING - set DISCORD_BOT_TOKEN (Pro checks fail closed until set)!'}")
-    print("  Endpoints          : POST /api/auth/discord/exchange | verify | logout, GET /health")
+    print("  Endpoints          : POST /api/auth/discord/exchange | verify | logout, GET /health, GET / (status page)")
     print("=" * 64)
     try:
         httpd.serve_forever()
