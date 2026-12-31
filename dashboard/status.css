@@ -1,0 +1,122 @@
+:root {
+  color-scheme: dark;
+  --bg: #08070b;
+  --panel: #100e15;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #f5f4f7;
+  --muted: #a19da9;
+  --accent: #7c3aed;
+  --accent-soft: #ae80ff;
+  --online: #3ecf8e;
+  --degraded: #f2b84b;
+  --offline: #f4646c;
+  --unknown: #77727f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.55 Archivo, "Helvetica Neue", Arial, sans-serif;
+}
+
+h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+.shell { width: min(1080px, 100% - 40px); margin-inline: auto; }
+
+.top { border-bottom: 1px solid var(--line); }
+.top-row { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+.brand { display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; }
+.brand-name { font-size: 22px; font-weight: 800; font-stretch: 125%; letter-spacing: 0.08em; }
+.brand-sub { color: var(--accent-soft); font-size: 11px; font-weight: 700; letter-spacing: 0.34em; }
+.site-link { color: var(--muted); text-decoration: none; font-size: 14px; }
+.site-link:hover { color: var(--text); }
+
+.summary {
+  --tone: var(--unknown);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 56px 0 28px;
+}
+.summary h1 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(24px, 3.6vw, 36px);
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1.2;
+}
+.summary h1::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.summary p { color: var(--muted); }
+.summary h1 + p { margin-top: 8px; }
+
+.controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.controls .meta { font-size: 13px; font-variant-numeric: tabular-nums; }
+button {
+  min-width: 128px;
+  padding: 11px 22px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font: 700 13px/1 Archivo, Arial, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+button:hover { background: #8b4cf6; }
+button:disabled { opacity: 0.6; cursor: progress; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 3px; }
+
+.services { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.service {
+  --tone: var(--unknown);
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--tone);
+  border-radius: 8px;
+  background: var(--panel);
+}
+[data-state="online"] { --tone: var(--online); }
+[data-state="degraded"] { --tone: var(--degraded); }
+[data-state="offline"] { --tone: var(--offline); }
+
+.service-head { display: flex; flex-direction: column; gap: 6px; }
+.service h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.state { display: flex; align-items: center; gap: 8px; color: var(--tone); font-weight: 600; }
+.state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+.latency { margin-top: 28px; font-variant-numeric: tabular-nums; }
+.ms { font-size: 44px; font-weight: 600; font-stretch: 112%; line-height: 1; }
+.unit { margin-left: 6px; color: var(--muted); font-size: 14px; }
+.latency-label { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.detail { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+.facts { margin-top: 14px; font-size: 13px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.facts dt { color: var(--muted); }
+.facts dd { text-align: right; }
+
+.footnote { padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 820px) {
+  .summary { flex-direction: column; align-items: stretch; padding-top: 36px; }
+  .controls { flex-direction: row-reverse; align-items: center; justify-content: space-between; }
+  .services { grid-template-columns: 1fr; }
+  .latency { margin-top: 20px; }
+}

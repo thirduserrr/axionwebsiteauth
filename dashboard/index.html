@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Live status of the AXION website, Discord bot and authentication service.">
+  <meta name="theme-color" content="#08070b">
+  <title>AXION Status</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&amp;display=swap">
+  <link rel="stylesheet" href="/assets/status.css">
+  <script src="/assets/status.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-row">
+      <p class="brand"><span class="brand-name">AXION</span><span class="brand-sub">Status</span></p>
+      <a class="site-link" href="https://axiontweaks.pages.dev/" rel="noopener">Visit website</a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="summary" data-state="unknown" id="summary">
+      <div aria-live="polite">
+        <h1 id="summary-title">Checking services</h1>
+        <p id="summary-note">Contacting the status service.</p>
+      </div>
+      <div class="controls">
+        <button type="button" id="refresh">Refresh</button>
+        <p class="meta">Last checked <time id="last-checked">never</time></p>
+      </div>
+    </section>
+
+    <ul class="services">
+      <li class="service" data-service="website" data-state="unknown">
+        <div class="service-head">
+          <h2>AXION Website</h2>
+          <p class="state">Checking</p>
+        </div>
+        <p class="latency"><span class="ms">&ndash;</span><span class="unit">ms</span></p>
+        <p class="latency-label">Page response time</p>
+        <p class="detail">Waiting for the first check.</p>
+      </li>
+
+      <li class="service" data-service="discord_bot" data-state="unknown">
+        <div class="service-head">
+          <h2>AXION Discord Bot</h2>
+          <p class="state">Checking</p>
+        </div>
+        <p class="latency"><span class="ms">&ndash;</span><span class="unit">ms</span></p>
+        <p class="latency-label">Discord API response time</p>
+        <p class="detail">Waiting for the first check.</p>
+        <dl class="facts">
+          <div><dt>Credentials</dt><dd id="bot-credentials">&ndash;</dd></div>
+          <div><dt>Gateway session</dt><dd id="bot-gateway">&ndash;</dd></div>
+        </dl>
+      </li>
+
+      <li class="service" data-service="auth" data-state="unknown">
+        <div class="service-head">
+          <h2>AXION Authentication</h2>
+          <p class="state">Checking</p>
+        </div>
+        <p class="latency"><span class="ms">&ndash;</span><span class="unit">ms</span></p>
+        <p class="latency-label">Internal health check time</p>
+        <p class="detail">Waiting for the first check.</p>
+      </li>
+    </ul>
+
+    <p class="footnote">This page updates every 30 seconds. Response times are measured from the AXION server, not from your device.</p>
+    <noscript><p class="footnote">Turn on JavaScript to see live status.</p></noscript>
+  </main>
+</body>
+</html>
