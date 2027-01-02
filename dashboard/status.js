@@ -3,9 +3,6 @@
 const REFRESH_MS = 30000;
 const TIMEOUT_MS = 15000;
 const STATES = { online: "Online", degraded: "Degraded", offline: "Offline", unknown: "Unknown" };
-const CREDENTIALS = { valid: "Accepted", rejected: "Rejected", unknown: "Unknown" };
-const GATEWAY = { connected: "Connected", not_connected: "Not connected", not_monitored: "Not monitored" };
-
 const summary = document.getElementById("summary");
 const button = document.getElementById("refresh");
 let timer;
@@ -33,19 +30,11 @@ function render(services) {
   for (const card of document.querySelectorAll(".service")) {
     renderService(card, services[card.dataset.service]);
   }
-  const bot = services.discord_bot;
-  setText("bot-credentials", CREDENTIALS[bot.credentials] || "Unknown");
-  setText("bot-gateway", GATEWAY[bot.gateway] || "Unknown");
-
   const states = Object.values(services).map((s) => s.status);
-  const othersOnline = services.website.status === "online" && services.auth.status === "online";
   if (states.includes("offline")) {
     renderSummary("offline", "Service disruption", "At least one AXION service is offline.");
   } else if (states.every((s) => s === "online")) {
     renderSummary("online", "All systems operational", "Every AXION service passed its latest check.");
-  } else if (othersOnline && bot.credentials === "valid" && bot.gateway === "not_monitored") {
-    renderSummary("degraded", "Website and authentication operational",
-      "The Discord bot's live connection is not verified.");
   } else {
     renderSummary("degraded", "Some services need attention", "See the details below.");
   }
@@ -55,8 +44,6 @@ function renderFailure(note) {
   for (const card of document.querySelectorAll(".service")) {
     renderService(card, { status: "unknown", response_ms: null, detail: "No current result." });
   }
-  setText("bot-credentials", "Unknown");
-  setText("bot-gateway", "Unknown");
   renderSummary("unknown", "Status unavailable", note);
 }
 

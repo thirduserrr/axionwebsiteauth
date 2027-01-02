@@ -692,8 +692,6 @@ def make_handler(service: AuthService, monitor: StatusMonitor):
                 status, out = service.handle_verify(body, client_ip=ip)
             elif path == "/api/auth/discord/logout":
                 status, out = service.handle_logout(body, client_ip=ip)
-            elif path == "/api/status/bot-heartbeat" and monitor.heartbeat_enabled:
-                status, out = monitor.record_heartbeat(self.headers.get("Authorization", ""), body)
             else:
                 status, out = 404, {"ok": False, "error": "not_found"}
             self._send_json(status, out)
