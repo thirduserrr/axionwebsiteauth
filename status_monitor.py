@@ -8,9 +8,7 @@ text, identifiers or configuration values are ever copied into them.
 from __future__ import annotations
 
 import base64
-import hmac
 import json
-import os
 import threading
 import time
 import urllib.error
@@ -28,14 +26,8 @@ TIMEOUT_SECONDS = 8.0
 # How long each result is reused, however many visitors ask.
 WEBSITE_TTL = 20.0
 AUTH_TTL = 10.0
-DISCORD_TTL = 60.0
-PRESENCE_TTL = 30.0
 SIGNIN_TTL = 300.0
 
-# Discord's widget lists at most this many online members.
-WIDGET_MEMBER_LIMIT = 100
-
-HEARTBEAT_MAX_AGE = 90.0
 REQUESTS_PER_MINUTE = 30
 
 DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
@@ -104,14 +96,10 @@ class StatusMonitor:
         self._transport = transport
         self._website_url = website_url
         self._health_url = ""
-        self._heartbeat_secret = os.environ.get("AXION_HEARTBEAT_SECRET", "").strip()
-        self._heartbeat: Optional[Tuple[float, bool]] = None
         self._hits: Dict[str, list] = {}
         self._hits_lock = threading.Lock()
         self._website = CachedCheck(self._check_website, WEBSITE_TTL)
-        self._bot = CachedCheck(self._check_bot_credentials, DISCORD_TTL)
         self._auth = CachedCheck(self._check_auth, AUTH_TTL)
-        self._presence = CachedCheck(self._check_presence, PRESENCE_TTL)
         self._signin = CachedCheck(self._check_signin, SIGNIN_TTL)
 
     def set_listen_address(self, host: str, port: int) -> None:
@@ -189,99 +177,10 @@ class StatusMonitor:
         return _result("degraded", "Running, but Discord could not confirm that sign-in works.", None,
                        retry_after=_retry_after(code, body))
 
-    def _check_presence(self) -> Dict[str, Any]:
-        """Look for the bot among the online members in the server's public widget.
-
-        ``online`` is None when Discord cannot say either way.
-        """
-        code, widget = self._discord("GET", f"/guilds/{self._guild_id}/widget.json")
-        unknown = {"online": None, "retry_after": _retry_after(code, widget)}
-        if code != 200 or not isinstance(widget, dict) or not isinstance(widget.get("members"), list):
-            return unknown
-        authorization = f"Bot {self._bot_token}"
-        code, user = self._discord("GET", "/users/@me", authorization)
-        if code != 200 or not isinstance(user, dict):
-            return unknown
-        code, member = self._discord(
-            "GET", f"/guilds/{self._guild_id}/members/{user.get('id')}", authorization)
-        member = member if code == 200 and isinstance(member, dict) else {}
-        # The widget hides real IDs, so the bot is matched by the names it can show.
-        names = {name for name in (user.get("username"), user.get("global_name"), member.get("nick")) if name}
-        members = widget["members"]
-        if any(names & {m.get("username"), m.get("nick")} for m in members):
-            return {"online": True}
-        if len(members) >= WIDGET_MEMBER_LIMIT:
-            return unknown
-        return {"online": False}
-
-    def _check_bot_credentials(self) -> Dict[str, Any]:
-        if not self._bot_token:
-            return _result("degraded", "Bot monitoring is not configured.", None, credentials="unknown")
-        started = time.perf_counter()
-        code, body = self._transport._request(
-            "GET",
-            "/users/@me",
-            headers={"Authorization": f"Bot {self._bot_token}"},
-            user_agent=DISCORD_USER_AGENT,
-        )
-        if code == 200:
-            return _result("online", "", _elapsed_ms(started), credentials="valid")
-        if code == 401:
-            return _result("offline", "Discord rejected the bot's credentials.", _elapsed_ms(started),
-                           credentials="rejected")
-        retry_after = _retry_after(code, body)
-        detail = "Discord is rate limiting the check." if code == 429 else "The Discord API could not be reached."
-        return _result("degraded", detail, None, credentials="unknown", retry_after=retry_after)
-
-    # -- Gateway heartbeat -------------------------------------------------
-    @property
-    def heartbeat_enabled(self) -> bool:
-        return bool(self._heartbeat_secret)
-
-    def record_heartbeat(self, authorization: str, body: Any) -> Tuple[int, Dict[str, Any]]:
-        expected = f"Bearer {self._heartbeat_secret}".encode("utf-8")
-        if not hmac.compare_digest(authorization.encode("utf-8", "replace"), expected):
-            return 401, {"ok": False, "error": "unauthorized"}
-        if not isinstance(body, dict) or not isinstance(body.get("gateway_connected"), bool):
-            return 400, {"ok": False, "error": "invalid_request"}
-        self._heartbeat = (time.monotonic(), body["gateway_connected"])
-        return 200, {"ok": True}
-
-    def _bot_status(self) -> Dict[str, Any]:
-        """Combine the credential check with evidence that the bot is running.
-
-        A valid token says nothing about that, so only the bot's own heartbeat
-        or, without one, its presence in the server widget reports it online.
-        """
-        result = self._bot.get()
-        heartbeat = self._heartbeat
-        fresh = heartbeat is not None and time.monotonic() - heartbeat[0] <= HEARTBEAT_MAX_AGE
-        if not self.heartbeat_enabled:
-            online = self._presence.get().get("online") if result["credentials"] != "rejected" else None
-            gateway = {True: "connected", False: "not_connected", None: "not_monitored"}[online]
-        else:
-            gateway = "connected" if fresh and heartbeat[1] else "not_connected"
-        result["gateway"] = gateway
-
-        if result["credentials"] == "rejected":
-            result["status"] = "offline"
-        elif gateway == "connected":
-            result["status"] = "online"
-            result["detail"] = "The bot is connected to Discord."
-        elif result["credentials"] == "valid":
-            if gateway == "not_monitored":
-                result["status"] = "degraded"
-                result["detail"] = "Discord accepts the credentials. The live connection is not verified."
-            else:
-                result["status"] = "offline"
-                result["detail"] = "The bot is not connected to Discord."
-        return result
-
     # -- Public snapshot ---------------------------------------------------
     def snapshot(self) -> Dict[str, Any]:
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             website = pool.submit(self._website.get)
-            bot = pool.submit(self._bot_status)
             auth = pool.submit(self._auth.get)
-            services = {"website": website.result(), "discord_bot": bot.result(), "auth": auth.result()}
+            services = {"website": website.result(), "auth": auth.result()}
         return {"ok": True, "services": services}
